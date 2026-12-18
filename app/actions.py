@@ -130,7 +130,12 @@ def _plan(cfg: Config, state: State, payload: dict) -> dict:
 
 
 def default_name(state: State, robot_name: str) -> str:
-    n = sum(1 for r in state.dispatches().values() if r.get("robot") == robot_name) + 1
+    """`<機器人>-<編號>`，跳過已經用過的名字（這個 app 有時要靠名字認 session）。"""
+    records = state.dispatches().values()
+    used = {r.get("name") for r in records}
+    n = sum(1 for r in records if r.get("robot") == robot_name) + 1
+    while f"{robot_name}-{n}" in used:
+        n += 1
     return f"{robot_name}-{n}"
 
 

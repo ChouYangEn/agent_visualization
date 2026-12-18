@@ -243,3 +243,9 @@ def test_a_name_used_today_must_be_changed(client):
 ])
 def test_ids_are_picked_out_of_bg_output(stdout, want):
     assert floor_mod.ids_from_bg_output(stdout) == want
+
+
+def test_default_names_skip_names_typed_by_hand(client):
+    assert client.post("/api/dispatch", json={"robot": "builder", "desk": "main", "name": "scout-1", "task": "a"}).status_code == 200
+    r = client.post("/api/preview", json={"robot": "scout", "desk": "main", "task": "b"}).json()
+    assert r["ok"] is True and r["name"] == "scout-2"

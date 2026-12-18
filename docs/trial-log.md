@@ -35,7 +35,7 @@
 | Claude Code 執行檔裡的字串 | `strings` 找 `--session-id`、`worktrees` | **`--bg` 會忽略 `--session-id`**（有警告字串）→ 改成用印出來的 id、名字、時間認；worktree 在 `.claude/worktrees/` |
 | 這個容器自己的對話檔 | 只看結構（行的種類、欄位名），不看內容 | 一則訊息的每個區塊各一行、共用 `message.id` 與 `usage`（要去重）；有 `cost-state` 行；子 agent 在 `subagents/`＋`.meta.json` |
 | 這個 app 對真的 CLI（唯讀） | `claude agents --json --all`＋讀這個容器自己的對話檔，只看數量 | 這個 session 出現在大廳、`busy`→「在做」；76 個工具呼叫全部對上結果；3 個子 agent 連得上、讀得到；`cost-state` 的 $4.17 遠低於估算（它不常寫、看起來不含子 agent） |
-| `python -m pytest` | 178 個測試（假的 claude） | 全過（1 個只在 Windows 跑的略過）。派工、上桌、讀對話與子 agent、改名、交棒、說話、先停再說、停、移除、四種「認出新 session」的方式、安全（token／Host／Origin／CORS／路徑穿越）、UTF-8 |
+| `python -m pytest` | 179 個測試（假的 claude） | 全過（1 個只在 Windows 跑的略過）。派工、上桌、讀對話與子 agent、改名、交棒、說話、先停再說、停、移除、四種「認出新 session」的方式、安全（token／Host／Origin／CORS／路徑穿越）、UTF-8 |
 | `python run.py --demo` ＋ `tools/screenshots.py` | 真的瀏覽器（Chromium）拖拉派工、開抽屜、交棒、亮暗色 | 截圖在 [screenshots/](screenshots/)，頁面沒有 JS 錯誤 |
 
 **沒試的**：真的 `claude --bg`（上面理由）、Windows（`claude.exe`、`CREATE_NO_WINDOW`、slug `C--…`、PowerShell 5.1 起 `run.py`）。

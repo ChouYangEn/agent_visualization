@@ -149,6 +149,8 @@ async function poll(force = false) {
   } catch (e) {
     showBanner("連不上這個 app 的 server：" + e.message + "（如果剛重開過，重新整理頁面）");
   }
+  // 按鈕觸發的 poll(true) 可能跟排好的那一次同時在飛：設新的之前先清掉，永遠只留一個計時器
+  clearTimeout(S.pollTimer);
   S.pollTimer = setTimeout(poll, document.hidden ? 10000 : 2000);
 }
 
