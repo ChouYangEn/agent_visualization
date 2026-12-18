@@ -1,0 +1,52 @@
+# 機器人工作室的設定範例。複製成 config.toml（不進版控）再改成你自己的路徑：
+#   copy config.example.toml config.toml
+# 路徑在 Windows 也可以用 / 分隔。下面全部是虛構的例子。
+
+[server]
+port = 8791                 # 只會綁 127.0.0.1，沒有選項可以對外開
+
+[claude]
+# 要呼叫哪一支 claude。空白＝在 PATH 上找 `claude`。環境變數 CLAUDE_BIN 會蓋過這裡。
+# Windows：請用原生版的 claude.exe。npm 裝的 claude.cmd 會被拒絕
+# （批次檔會讓 cmd.exe 再解析一次參數，任務文字裡的 & 之類的可能被當成指令）。
+bin = ""
+poll_seconds = 3            # 有人在看畫面時，多久問一次 `claude agents --json --all`
+idle_poll_seconds = 30      # 沒人在看時
+pass_session_id = true      # 派工時帶 --session-id（先決定 id，對話檔路徑就算得出來）；你的版本不吃就改 false
+show_other_sessions = true  # 不是從這裡派的 session（例如你自己開的終端機）也放在「大廳」
+# config_dir = "C:/Users/me/.claude"   # Claude Code 自己的資料夾；預設 ~/.claude（環境變數 CLAUDE_CONFIG_DIR 也行）
+
+# ---- 專案：一個 git repo
+[[projects]]
+id = "sandbox"
+name = "沙盒專案"
+path = "C:/work/sandbox-app"
+
+# ---- 工作桌：一個專案＋（可選）一個 worktree 名字
+[[desks]]
+id = "main"
+name = "主桌"
+project = "sandbox"
+note = "沒寫 worktree＝直接在專案資料夾裡做，適合只讀的機器人"
+
+[[desks]]
+id = "fix-bug"
+name = "修 bug 桌"
+project = "sandbox"
+worktree = "fix-bug"        # = claude -w fix-bug：在 <專案>/.claude/worktrees/fix-bug 做事
+
+# ---- 團隊：一串排好順序的機器人。它只「提議」下一棒，永遠不會自己開工。
+[[teams]]
+id = "fix-flow"
+name = "修 bug 小隊"
+note = "偵察 → 工人 → 審查 → 匯報；每一棒都要你按「開工」"
+steps = [
+  { robot = "scout", desk = "main" },
+  { robot = "builder", desk = "fix-bug" },
+  { robot = "reviewer", desk = "fix-bug" },
+  { robot = "reporter", desk = "main" },
+]
+
+# ---- 價目表（可選）：蓋過內建的（美元／每百萬 token）。只拿來估算，訂閱制不是這樣付錢。
+# [prices]
+# "claude-opus-5-5" = { input = 4.0, output = 20.0, cache_write_5m = 5.0, cache_write_1h = 8.0, cache_read = 0.20 }

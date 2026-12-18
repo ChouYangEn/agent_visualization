@@ -1,0 +1,7 @@
+# 本機設定（有真的路徑）與這個 app 自己的狀態
+config.toml
+var/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/

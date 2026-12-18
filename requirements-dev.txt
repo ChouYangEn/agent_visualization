@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest>=8
+httpx>=0.27
+# 只有拍截圖（tools/screenshots.py）才要；版本要跟裝好的瀏覽器對得上
+# playwright
