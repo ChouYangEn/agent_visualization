@@ -58,8 +58,10 @@ class Config:
     claude_bin: str = ""
     poll_seconds: float = 3.0
     idle_poll_seconds: float = 30.0
-    pass_session_id: bool = True
+    pass_session_id: bool = False
     show_other_sessions: bool = True
+    hide_finished_after_hours: float = 12.0
+    hide_console: bool = True
     home: Path = field(default_factory=lambda: REPO_ROOT / "var")
     claude_home: Path = field(default_factory=lambda: Path.home() / ".claude")
     catalog_dir: Path = field(default_factory=lambda: REPO_ROOT / "robots")
@@ -122,8 +124,13 @@ def load(path: Path | None = None) -> Config:
     cfg.claude_bin = str(claude.get("bin", "") or "")
     cfg.poll_seconds = max(1.0, float(claude.get("poll_seconds", cfg.poll_seconds)))
     cfg.idle_poll_seconds = max(cfg.poll_seconds, float(claude.get("idle_poll_seconds", cfg.idle_poll_seconds)))
-    cfg.pass_session_id = _bool(claude.get("pass_session_id"), True)
+    cfg.pass_session_id = _bool(claude.get("pass_session_id"), False)
     cfg.show_other_sessions = _bool(claude.get("show_other_sessions"), True)
+    cfg.hide_console = _bool(claude.get("hide_console"), True)
+    try:
+        cfg.hide_finished_after_hours = max(0.0, float(claude.get("hide_finished_after_hours", 12)))
+    except (TypeError, ValueError):
+        warnings.append("claude.hide_finished_after_hours 不是數字，用 12")
 
     home_env = os.environ.get("AV_HOME")
     if home_env:

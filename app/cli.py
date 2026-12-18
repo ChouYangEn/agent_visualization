@@ -183,7 +183,7 @@ class Result:
         }
 
 
-def run(argv: list[str], cwd: Path, *, tmp_dir: Path, timeout: float = 60.0) -> Result:
+def run(argv: list[str], cwd: Path, *, tmp_dir: Path, timeout: float = 60.0, hide_console: bool = True) -> Result:
     assert_safe(argv)
     cwd = Path(cwd)
     if not cwd.is_dir():
@@ -193,7 +193,9 @@ def run(argv: list[str], cwd: Path, *, tmp_dir: Path, timeout: float = 60.0) -> 
     out_path = tmp_dir / f"{token}.out"
     err_path = tmp_dir / f"{token}.err"
     creationflags = 0
-    if os.name == "nt":
+    if os.name == "nt" and hide_console:
+        # 不要每次輪詢都閃一個黑視窗。`claude --bg` 如果需要主控台才能起背景 session，
+        # 在 config.toml 設 hide_console = false（**待在擁有者電腦上確認**）
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     env = dict(os.environ)
     env.setdefault("NO_COLOR", "1")

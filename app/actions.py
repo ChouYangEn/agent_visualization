@@ -50,6 +50,10 @@ def _plan(cfg: Config, state: State, payload: dict) -> dict:
 
     if not proj.path.is_dir():
         problems.append(f"專案資料夾不存在：{proj.path}（改 config.toml）")
+    recent = [r for r in state.dispatches().values()
+              if r.get("name") == name and time.time() - float(r.get("created_at") or 0) < 24 * 3600]
+    if recent:
+        problems.append(f"「{name}」這個名字今天用過了。換一個——CLI 不一定給我們 session id，這個 app 要靠名字認出它")
     robot = robots.find_for_project(cfg, robot_name, desk.project) if proj.path.is_dir() else None
     if robot is None:
         elsewhere = robots.find_anywhere(cfg, robot_name)
@@ -108,6 +112,7 @@ def _plan(cfg: Config, state: State, payload: dict) -> dict:
         )
     return {
         "argv": argv,
+        "base_len": len(base),  # argv 開頭幾個是「claude 本身」（畫面上只顯示檔名）
         "cwd": str(proj.path),
         "problems": problems,
         "warnings": warnings,
@@ -140,7 +145,7 @@ def dispatch(cfg: Config, state: State, poller: floor.Poller, payload: dict) -> 
     plan = _plan(cfg, state, payload)
     if plan["problems"]:
         raise ActionError("還不能開工：" + "；".join(plan["problems"]), 400, {"plan": plan})
-    res = cli.run(plan["argv"], cfg.projects[cfg.desks[plan["desk"]["id"]].project].path, tmp_dir=poller.tmp_dir, timeout=90)
+    res = cli.run(plan["argv"], cfg.projects[cfg.desks[plan["desk"]["id"]].project].path, tmp_dir=poller.tmp_dir, hide_console=cfg.hide_console, timeout=90)
     found = floor.ids_from_bg_output(res.stdout)
     # 交棒鏈上「原本的任務」永遠是第一棒的任務，不是上一棒的交棒文字（不然每傳一棒就多包一層）
     origin = plan["task"].strip()
@@ -150,11 +155,12 @@ def dispatch(cfg: Config, state: State, poller: floor.Poller, payload: dict) -> 
             parent_rec = next((r for r in state.dispatches().values() if r.get("session_id") == plan["parent"]), None)
         if parent_rec:
             origin = parent_rec.get("origin_task") or parent_rec.get("task") or origin
-    sid = plan["session_id"] or found.get("session_id")
-    key = sid or ("d-" + uuid.uuid4().hex[:12])
+    # 我們自己的鑰匙：派工那一刻就決定，不等 CLI。CLI 的 session id 等它出現在清單上才填。
+    key = "d-" + uuid.uuid4().hex[:12]
     record = {
         "key": key,
-        "session_id": sid,
+        "session_id": found.get("session_id"),
+        "requested_session_id": plan["session_id"],  # 帶了 --session-id 的話；CLI 可能忽略它
         "short_id": found.get("short_id", ""),
         "name": plan["name"],
         "robot": plan["robot"]["name"],
@@ -225,18 +231,31 @@ def stop(cfg: Config, state: State, poller: floor.Poller, key: str) -> dict:
     card, record = _lookup(state, poller, key)
     ident = _cli_ident(card, record)
     base = _base(cfg)
-    res = cli.run(cli.stop_argv(base, ident), _cwd_for(cfg, card, record), tmp_dir=poller.tmp_dir, timeout=30)
+    res = cli.run(cli.stop_argv(base, ident), _cwd_for(cfg, card, record), tmp_dir=poller.tmp_dir, hide_console=cfg.hide_console, timeout=30)
     poller.kick()
     if not res.ok:
         raise ActionError("停不下來：" + (res.error or res.stderr.strip()[:300] or res.stdout.strip()[:300]), 502, {"result": res.as_dict()})
     return {"result": res.as_dict()}
 
 
+def hide(state: State, poller: floor.Poller, key: str) -> dict:
+    """只從這個 app 的畫面收起來（不呼叫 CLI、不刪任何東西；帳本照算）。"""
+    _lookup(state, poller, key)
+    state.hide(ids.key(key))
+    poller.kick()
+    return {"hidden": True}
+
+
 def remove(cfg: Config, state: State, poller: floor.Poller, key: str) -> dict:
     card, record = _lookup(state, poller, key)
+    if card and card.get("status") == "gone":
+        # CLI 的清單上已經沒有它了，`claude rm` 只會失敗；從畫面收起來就好
+        state.hide(ids.key(key))
+        poller.kick()
+        return {"hidden": True}
     ident = _cli_ident(card, record)
     base = _base(cfg)
-    res = cli.run(cli.rm_argv(base, ident), _cwd_for(cfg, card, record), tmp_dir=poller.tmp_dir, timeout=60)
+    res = cli.run(cli.rm_argv(base, ident), _cwd_for(cfg, card, record), tmp_dir=poller.tmp_dir, hide_console=cfg.hide_console, timeout=60)
     if res.ok:
         state.hide(ids.key(key))
     poller.kick()
@@ -250,7 +269,7 @@ def logs(cfg: Config, state: State, poller: floor.Poller, key: str) -> dict:
     card, record = _lookup(state, poller, key)
     ident = _cli_ident(card, record)
     base = _base(cfg)
-    res = cli.run(cli.logs_argv(base, ident), _cwd_for(cfg, card, record), tmp_dir=poller.tmp_dir, timeout=20)
+    res = cli.run(cli.logs_argv(base, ident), _cwd_for(cfg, card, record), tmp_dir=poller.tmp_dir, hide_console=cfg.hide_console, timeout=20)
     return {"text": (res.stdout or res.stderr or res.error)[-20000:], "ok": res.ok}
 
 
@@ -264,6 +283,8 @@ def talk(cfg: Config, state: State, poller: floor.Poller, key: str, message: str
     base = _base(cfg)
     status = (card or {}).get("status", "gone")
     steps = []
+    if agents_mod.is_alive(status) and (card or {}).get("kind") == "interactive":
+        raise ActionError("這是你在終端機開的 session，它還開著；直接在那個終端機打字（這裡不替你停掉它）", 409)
     if agents_mod.is_alive(status):
         if not stop_first:
             raise ActionError(
@@ -272,7 +293,7 @@ def talk(cfg: Config, state: State, poller: floor.Poller, key: str, message: str
                 409,
             )
         ident = _cli_ident(card, record)
-        res = cli.run(cli.stop_argv(base, ident), _cwd_for(cfg, card, record), tmp_dir=poller.tmp_dir, timeout=30)
+        res = cli.run(cli.stop_argv(base, ident), _cwd_for(cfg, card, record), tmp_dir=poller.tmp_dir, hide_console=cfg.hide_console, timeout=30)
         steps.append(res.as_dict())
         if not res.ok:
             raise ActionError("先停的那一步失敗了，沒有送出", 502, {"steps": steps})
@@ -284,7 +305,7 @@ def talk(cfg: Config, state: State, poller: floor.Poller, key: str, message: str
             if not c or not agents_mod.is_alive(c["status"]):
                 break
             time.sleep(0.5)
-    res = cli.run(cli.talk_argv(base, session_id=sid, message=text), _cwd_for(cfg, card, record), tmp_dir=poller.tmp_dir, timeout=90)
+    res = cli.run(cli.talk_argv(base, session_id=sid, message=text), _cwd_for(cfg, card, record), tmp_dir=poller.tmp_dir, hide_console=cfg.hide_console, timeout=90)
     steps.append(res.as_dict())
     if record:
         talks = list(record.get("talks") or [])

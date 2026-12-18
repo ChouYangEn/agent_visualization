@@ -20,6 +20,7 @@ from . import cli, handoff, transcripts
 from .config import Config
 from .state import State
 
+FINISHED = ("completed", "stopped", "failed", "gone")
 STARTING_GRACE = 45.0  # 派出去之後多久還沒出現在清單裡，才算「不在清單」
 VIEWER_WINDOW = 60.0
 LOBBY_LIMIT = 40
@@ -98,10 +99,10 @@ class Poller:
             base = cli.base_command(self.cfg.claude_bin)
         except cli.ClaudeMissing as e:
             return [], {"ok": False, "error": str(e), "checked_at": now, "bin": self.cfg.claude_bin or "claude"}
-        res = cli.run(cli.agents_argv(base, True), self.cfg.home, tmp_dir=self.tmp_dir, timeout=30)
+        res = cli.run(cli.agents_argv(base, True), self.cfg.home, tmp_dir=self.tmp_dir, hide_console=self.cfg.hide_console, timeout=30)
         if not res.ok:
             # 舊版可能不認 --all：退回不帶
-            res2 = cli.run(cli.agents_argv(base, False), self.cfg.home, tmp_dir=self.tmp_dir, timeout=30)
+            res2 = cli.run(cli.agents_argv(base, False), self.cfg.home, tmp_dir=self.tmp_dir, hide_console=self.cfg.hide_console, timeout=30)
             if res2.ok:
                 res = res2
         if not res.ok:
@@ -135,8 +136,6 @@ class Poller:
         aliases = self.state.aliases()
         hidden = self.state.hidden()
 
-        by_sid = {r["session_id"]: k for k, r in records.items() if r.get("session_id")}
-        by_short = {r["short_id"]: k for k, r in records.items() if r.get("short_id")}
         entries: dict[str, dict] = {}
         matched_records: set[str] = set()
 
@@ -144,38 +143,49 @@ class Poller:
             sid = a["session_id"]
             if not sid:
                 continue
-            rk = by_sid.get(sid) or (by_short.get(a["short_id"]) if a["short_id"] else None)
-            if rk is None:
-                rk = self._match_by_name(records, a, matched_records)
-                if rk is not None and not records[rk].get("session_id"):
-                    self.state.update_dispatch(rk, session_id=sid)
-                    records[rk]["session_id"] = sid
-            if rk and a["short_id"] and not records[rk].get("short_id"):
-                self.state.update_dispatch(rk, short_id=a["short_id"])
-                records[rk]["short_id"] = a["short_id"]
-            key = sid
-            if rk:
+            rk = self._match(records, a, matched_records)
+            if rk is not None:
                 matched_records.add(rk)
+                changes = {}
+                if not records[rk].get("session_id"):
+                    changes["session_id"] = sid
+                if a["short_id"] and not records[rk].get("short_id"):
+                    changes["short_id"] = a["short_id"]
+                if changes:
+                    self.state.update_dispatch(rk, **changes)
+                    records[rk].update(changes)
+            # 從這裡派的，鑰匙是派工時就決定的 key（畫面、別名、交棒都用它）；外面開的用 session id
+            key = rk or sid
             entries[key] = {"agent": a, "record": records.get(rk) if rk else None, "record_key": rk}
 
         for rk, r in records.items():
-            if rk in matched_records:
+            if rk in matched_records or rk in entries:
                 continue
-            key = r.get("session_id") or rk
-            if key in entries:
-                continue
+            key = rk
             age = now - float(r.get("created_at") or 0)
             status = "starting" if age < STARTING_GRACE and r.get("returncode") in (0, None) else "gone"
             if r.get("returncode") not in (0, None):
                 status = "failed"
             entries[key] = {"agent": None, "record": r, "record_key": rk, "status": status}
 
-        cards: dict[str, dict] = {}
+        all_cards: dict[str, dict] = {}
         for key, e in entries.items():
-            if key in hidden or (e["record_key"] and e["record_key"] in hidden):
-                continue
             card = self._card(key, e, aliases)
-            if card is None:
+            if card is not None:
+                all_cards[key] = card
+        # 帳本算全部（收起來的、很久以前做完的也是今天花的錢）；地板只放還值得看的
+        meter = self._meter(all_cards)
+        cutoff = now - cfg.hide_finished_after_hours * 3600 if cfg.hide_finished_after_hours > 0 else None
+        cards: dict[str, dict] = {}
+        tucked = 0
+        for key, card in all_cards.items():
+            rk = entries[key]["record_key"]
+            if key in hidden or (rk and rk in hidden):
+                tucked += 1
+                continue
+            last = card["last_ts"] or card["started_at"] or now
+            if cutoff and card["status"] in FINISHED and last < cutoff:
+                tucked += 1
                 continue
             cards[key] = card
 
@@ -220,7 +230,8 @@ class Poller:
             "lobby": lobby,
             "cards": cards,
             "counts": counts,
-            "meter": self._meter(cards),
+            "tucked": tucked,
+            "meter": meter,
             "teams": self._teams(),
             "warnings": list(cfg.warnings),
         }
@@ -229,20 +240,41 @@ class Poller:
         snap["generated_at"] = now
         return snap
 
-    def _match_by_name(self, records: dict, a: dict, taken: set[str]) -> str | None:
-        """沒帶 --session-id 派的：用名字＋時間認。"""
+    def _match(self, records: dict, a: dict, taken: set[str]) -> str | None:
+        """CLI 清單上的一行 → 這個 app 記的哪一次派工。
+
+        依序：session id 一樣 → 短 id 一樣（或是 session id 的開頭）→ 名字一樣、時間對得上、在同一個專案裡。
+        2.1.352 的 `--bg` 會忽略 `--session-id`，所以多半靠後兩種（**短 id 的格式待確認**）。
+        """
+        sid = a["session_id"]
+        compact = sid.replace("-", "")
+        for rk, r in records.items():
+            if rk not in taken and sid in (r.get("session_id"), r.get("requested_session_id")):
+                return rk
+        for rk, r in records.items():
+            if rk in taken or (r.get("session_id") and r.get("session_id") != sid):
+                continue
+            short = str(r.get("short_id") or "").lower()
+            if not short:
+                continue
+            if short == a["short_id"].lower() or (len(short) >= 6 and compact.startswith(short.replace("-", ""))):
+                return rk
         if not a["name"]:
             return None
+        best = None
         for rk, r in records.items():
-            if rk in taken or r.get("session_id"):
+            if rk in taken or r.get("session_id") or r.get("name") != a["name"]:
                 continue
-            if r.get("name") != a["name"]:
-                continue
+            created = float(r.get("created_at") or 0)
             started = a["started_at"] or 0
-            if started and started + 5 < float(r.get("created_at") or 0):
+            if started and not (created - 30 <= started <= created + 600):
                 continue
-            return rk
-        return None
+            proj = self.cfg.projects.get(self.cfg.desks[r["desk"]].project) if r.get("desk") in self.cfg.desks else None
+            if proj and a["cwd"] and not _under(norm(a["cwd"]), norm(proj.path)):
+                continue
+            if best is None or created > float(records[best].get("created_at") or 0):
+                best = rk
+        return best
 
     def _desk_of(self, record: dict | None, cwd: str) -> str | None:
         cfg = self.cfg
@@ -354,9 +386,10 @@ class Poller:
             "team": team_info,
             "permission_mode": r.get("permission_mode") or "",
             "can": {
-                "talk": bool(sid) and status not in ("starting",),
+                "talk": bool(sid) and status not in ("starting",) and not (alive and kind == "interactive"),
                 "stop": alive and kind != "interactive" and status != "starting",
                 "rm": (not alive) and kind != "interactive" and bool(sid or r.get("short_id")),
+                "hide": not alive,
                 "handoff": status not in ("working", "starting"),
             },
             "alive": alive,
@@ -401,19 +434,25 @@ class Poller:
         return out
 
 
-_SHORT_HINT = re.compile(r"claude\s+(?:attach|logs|stop)\s+([A-Za-z0-9][A-Za-z0-9_-]{2,63})")
+_SHORT_HINT = re.compile(r"claude\s+(?:attach|logs|stop|rm)\s+([A-Za-z0-9][A-Za-z0-9_-]{2,63})")
+_LONE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{3,63}$")
 _UUID = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")
 
 
 def ids_from_bg_output(stdout: str) -> dict:
     """`claude --bg` 印出來的東西裡找 id（**格式沒在真的機器上看過**，只是盡量找）。"""
     out = {}
-    m = _SHORT_HINT.search(stdout or "")
-    if m:
-        out["short_id"] = m.group(1)
-    u = _UUID.search(stdout or "")
+    text = stdout or ""
+    u = _UUID.search(text)
     if u:
         out["session_id"] = u.group(0).lower()
+    m = _SHORT_HINT.search(text)
+    if m:
+        out["short_id"] = m.group(1)
+    else:
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        if lines and _LONE_ID.match(lines[-1]) and not u:
+            out["short_id"] = lines[-1]  # 只印一個 id 的那種輸出
     return out
 
 

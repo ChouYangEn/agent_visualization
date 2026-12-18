@@ -238,6 +238,15 @@ def create_app(
         except actions.ActionError as e:
             return _err(str(e), e.status, e.detail)
 
+    @app.post("/api/agents/{key}/hide")
+    def api_hide(key: str):
+        try:
+            return actions.hide(state, poller, key)
+        except ids.Invalid as e:
+            return _err(str(e), 400)
+        except actions.ActionError as e:
+            return _err(str(e), e.status, e.detail)
+
     @app.post("/api/agents/{key}/rm")
     def api_rm(key: str):
         try:

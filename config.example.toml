@@ -12,8 +12,12 @@ port = 8791                 # 只會綁 127.0.0.1，沒有選項可以對外開
 bin = ""
 poll_seconds = 3            # 有人在看畫面時，多久問一次 `claude agents --json --all`
 idle_poll_seconds = 30      # 沒人在看時
-pass_session_id = true      # 派工時帶 --session-id（先決定 id，對話檔路徑就算得出來）；你的版本不吃就改 false
+# 派工時要不要帶 --session-id。2.1.352 的 CLI 對 --bg 會印「ignoring --session-id」，所以預設不帶，
+# 改用 --bg 印出來的 id、名字、時間把它認出來。哪天 CLI 支援了再改 true。
+pass_session_id = false
 show_other_sessions = true  # 不是從這裡派的 session（例如你自己開的終端機）也放在「大廳」
+hide_finished_after_hours = 12  # 做完（停了、壞了）超過幾小時就不放在地板上（帳本照算）；0＝永遠放著
+hide_console = true         # Windows：呼叫 claude 時不開黑視窗。`--bg` 起不來的話改 false 試試
 # config_dir = "C:/Users/me/.claude"   # Claude Code 自己的資料夾；預設 ~/.claude（環境變數 CLAUDE_CONFIG_DIR 也行）
 
 # ---- 專案：一個 git repo

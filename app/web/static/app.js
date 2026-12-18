@@ -315,6 +315,8 @@ function renderDesks() {
 function renderLobby() {
   const keys = S.snap.lobby || [];
   $("#lobby-wrap").hidden = !keys.length;
+  const tucked = S.snap.tucked || 0;
+  $("#lobby-wrap h2 small").textContent = "不在任何一張桌子上的 session（例如你自己開的終端機）" + (tucked ? `；另外有 ${tucked} 隻做完很久或收起來的沒顯示` : "");
   syncSeats($("#lobby"), keys, "");
 }
 
@@ -539,7 +541,7 @@ async function runPreview() {
     const p = await api("/api/preview", { method: "POST", body: payload });
     const parts = p.argv.map((a, i) => {
       const cls = i === p.argv.length - 1 ? "task" : a.startsWith("-") ? "flag" : "val";
-      const shown = i === 0 ? a.split(/[\\/]/).pop() : a;
+      const shown = i < (p.base_len || 1) ? a.split(/[\\/]/).pop() : a;
       return `<span class="${cls}" title="${esc(a)}">${esc(shown)}</span>`;
     });
     $("#d-argv").innerHTML = parts.join("");
@@ -679,6 +681,11 @@ function refreshDrawerHead() {
   $("#stop-first-wrap").hidden = !card.alive;
   $("#btn-stop").hidden = !card.can.stop;
   $("#btn-rm").hidden = !card.can.rm;
+  $("#btn-hide").hidden = !card.can.hide;
+  const talkBox = $("#talk-text");
+  talkBox.disabled = !card.can.talk;
+  talkBox.placeholder = card.can.talk ? "接著跟它說…（Ctrl+Enter 送出）"
+    : card.kind === "interactive" ? "這是你在終端機開的 session：直接在那個終端機打字" : "現在還不能跟它說話";
   $("#btn-handoff").hidden = !card.can.handoff;
   const subsBtn = $('#drawer-tabs button[data-tab="subs"]');
   subsBtn.innerHTML = `子 agent<span class="count">${card.subagents.length || ""}</span>`;
@@ -933,6 +940,14 @@ function wire() {
   $("#btn-handoff").addEventListener("click", () => startHandoff(S.drawerKey));
   $("#btn-stop").addEventListener("click", () => stopAgent(S.drawerKey));
   $("#btn-rm").addEventListener("click", () => removeAgent(S.drawerKey));
+  $("#btn-hide").addEventListener("click", async () => {
+    try {
+      await api(`/api/agents/${encodeURIComponent(S.drawerKey)}/hide`, { method: "POST" });
+      toast("收起來了（帳本照算）", "good");
+      closeDrawer();
+      poll(true);
+    } catch (e) { toast(e.message, "bad"); }
+  });
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape" && !document.querySelector("dialog[open]") && S.drawerKey) closeDrawer();
   });

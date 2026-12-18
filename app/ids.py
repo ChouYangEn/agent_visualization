@@ -8,17 +8,17 @@ from __future__ import annotations
 import re
 
 # 機器人名字：Claude Code 的 agent 名稱（檔名＝名字），英數、底線、連字號
-ROBOT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+ROBOT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
 # 工作桌、專案、團隊的 id（只在設定檔裡出現）
-ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
 # git worktree 名字（claude -w <名字>）：多允許一個點，但不准 `..`
-WORKTREE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+WORKTREE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
 # Claude Code 的 session id 是 UUID
-SESSION_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+SESSION_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\Z")
 # `claude --bg` 印出的短 id、或我們自己的派工 id
-SHORT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+SHORT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
 # 子 agent 的對話檔：subagents/agent-<id>.jsonl
-SUBAGENT_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+SUBAGENT_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}\Z")
 
 # Windows 的命令列上限是 32767 字元；留空間給其他參數
 MAX_TASK_CHARS = 24000

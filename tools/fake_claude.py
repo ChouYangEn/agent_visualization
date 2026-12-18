@@ -12,6 +12,10 @@
 - `CLAUDE_CONFIG_DIR`（必填）：假的對話檔寫在這底下的 `projects/`。**沒設就拒絕執行**，免得寫進真的 `~/.claude`。
 - `FAKE_CLAUDE_SPEED`：時間快轉倍數（預設 1；測試用 1000 讓劇本瞬間演完）。
 - `FAKE_CLAUDE_SEED=1`：第一次執行時放一個「你自己開的終端機 session」（interactive、閒著），讓大廳有東西。
+- `FAKE_CLAUDE_HIDE_SHORT_ID=1`：`agents --json` 不給短 id 欄位（真的 CLI 有沒有給還沒確認）。
+- `FAKE_CLAUDE_QUIET=1`：`--bg` 什麼都不印（測「只能靠名字認」的情況）。
+
+跟真的一樣：`--bg` 會忽略 `--session-id`（2.1.352 的執行檔裡有這句警告），自己發一個新的 id。
 
 背景 session 不是真的行程：每次有人呼叫這支程式，它就照「現在幾點」把劇本該寫的行補進對話檔、算出狀態。
 """
@@ -464,11 +468,14 @@ def main(argv: list[str]) -> int:
                 st = status_of(s)
                 if not include_all and st in ("completed", "stopped", "failed"):
                     continue
-                out.append({
+                row = {
                     "pid": s["pid"], "cwd": s["cwd"], "kind": s.get("kind", "background"),
                     "startedAt": int(s["startedAt"]), "sessionId": s["sessionId"], "id": s["id"],
                     "name": s["name"], "status": st,
-                })
+                }
+                if os.environ.get("FAKE_CLAUDE_HIDE_SHORT_ID") == "1":
+                    row.pop("id")
+                out.append(row)
             print(json.dumps(out, ensure_ascii=False, indent=2))
             return 0
         if cmd in ("stop", "kill", "rm", "logs", "attach"):
@@ -536,12 +543,13 @@ def main(argv: list[str]) -> int:
                 wt = Path(cwd) / ".claude" / "worktrees" / o["worktree"]
                 wt.mkdir(parents=True, exist_ok=True)
                 cwd = str(wt)
-            if o["session_id"] and o["session_id"] in data["sessions"]:
-                print(f"fake claude: session id {o['session_id']} 已經用過", file=sys.stderr)
-                return 1
-            s = new_session(home, name=o["name"], agent=o["agent"], cwd=cwd, prompt=o["prompt"], sid=o["session_id"])
+            if o["session_id"]:
+                print("warning: --bg manages the session id; ignoring --session-id (use --resume <id> to continue an existing session)",
+                      file=sys.stderr)
+            s = new_session(home, name=o["name"], agent=o["agent"], cwd=cwd, prompt=o["prompt"], sid=None)
             data["sessions"][s["sessionId"]] = s
-            print(f"Started background session {s['id']} ({s['name']})\n  claude attach {s['id']}  ·  claude logs {s['id']}  ·  claude stop {s['id']}")
+            if os.environ.get("FAKE_CLAUDE_QUIET") != "1":
+                print(f"Started background session {s['id']} ({s['name']})\n  claude attach {s['id']}  ·  claude logs {s['id']}  ·  claude stop {s['id']}")
             return 0
         print(f"fake claude: 不支援 {' '.join(argv[:3])}", file=sys.stderr)
         return 1
