@@ -38,10 +38,10 @@ def test_parse_real_shape_seen_on_2_1_352():
     # 欄位照實際輸出；值是虛構的
     out = json.dumps([
         {"pid": 378, "cwd": "/work/sandbox-app", "kind": "interactive", "startedAt": 1797607508602,
-         "sessionId": "428D7F60-C9BB-501C-8D9C-FE8D9C624129", "name": "sandbox-app-51", "status": "busy"}
+         "sessionId": "1A2B3C4D-0000-4000-8000-00000000ABCD", "name": "sandbox-app-51", "status": "busy"}
     ], indent=2)
     [a] = agents.parse(out)
-    assert a["session_id"] == "428d7f60-c9bb-501c-8d9c-fe8d9c624129"
+    assert a["session_id"] == "1a2b3c4d-0000-4000-8000-00000000abcd"
     assert a["status"] == "working" and a["status_raw"] == "busy"
     assert a["started_at"] == pytest.approx(1797607508.602)
     assert a["kind"] == "interactive"
