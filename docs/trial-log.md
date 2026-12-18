@@ -24,6 +24,25 @@
 |---|---|---|
 | `trial/setup-sandbox.ps1` | 從 Microsoft 套件庫裝 PowerShell 7.7.1，對暫存資料夾跑兩次 | 第一次建好沙盒（4 個機器人進 `.claude/agents/`、一個 commit、`python -m unittest` 2 失敗 2 通過）；第二次拒絕覆蓋。**Windows PowerShell 5.1 沒有試過** |
 
+## 2026-12-18 — Claude（雲端容器，Linux）：機器人工作室 MVP
+
+擁有者決定先做一個 MVP 玩玩看：疊在 Agent View 上的一層圖形介面（[app.md](app.md)）。
+**沒有開任何真的 Claude Code session**（容器本身就是一個 session，開了會花擁有者的額度）；全部對假的 claude 跑。
+
+| 工具 | 做了什麼 | 結果 |
+|---|---|---|
+| `claude agents --json`（＋`--all`）、`claude --help`、`claude agents --help` | 唯讀，對欄位與旗標 | 欄位 `pid`、`cwd`、`kind`、`startedAt`、`sessionId`、`name`、`status`；狀態看過 `busy`、`idle`；`--bg --resume` 對還在跑的 session 會開複本 |
+| Claude Code 執行檔裡的字串 | `strings` 找 `--session-id`、`worktrees` | **`--bg` 會忽略 `--session-id`**（有警告字串）→ 改成用印出來的 id、名字、時間認；worktree 在 `.claude/worktrees/` |
+| 這個容器自己的對話檔 | 只看結構（行的種類、欄位名），不看內容 | 一則訊息的每個區塊各一行、共用 `message.id` 與 `usage`（要去重）；有 `cost-state` 行；子 agent 在 `subagents/`＋`.meta.json` |
+| 這個 app 對真的 CLI（唯讀） | `claude agents --json --all`＋讀這個容器自己的對話檔，只看數量 | 這個 session 出現在大廳、`busy`→「在做」；76 個工具呼叫全部對上結果；3 個子 agent 連得上、讀得到；`cost-state` 的 $4.17 遠低於估算（它不常寫、看起來不含子 agent） |
+| `python -m pytest` | 178 個測試（假的 claude） | 全過（1 個只在 Windows 跑的略過）。派工、上桌、讀對話與子 agent、改名、交棒、說話、先停再說、停、移除、四種「認出新 session」的方式、安全（token／Host／Origin／CORS／路徑穿越）、UTF-8 |
+| `python run.py --demo` ＋ `tools/screenshots.py` | 真的瀏覽器（Chromium）拖拉派工、開抽屜、交棒、亮暗色 | 截圖在 [screenshots/](screenshots/)，頁面沒有 JS 錯誤 |
+
+**沒試的**：真的 `claude --bg`（上面理由）、Windows（`claude.exe`、`CREATE_NO_WINDOW`、slug `C--…`、PowerShell 5.1 起 `run.py`）。
+要在擁有者電腦上確認的 10 件事列在 [app.md](app.md)「驗證過的 vs 要在你的電腦上確認的」。
+
+**接下來**：擁有者在 Windows 上先跑 `python run.py --demo` 玩，再接沙盒專案跑真的；把上面 10 件事的結果記在這裡，評分表填 F 欄。
+
 ## 空白模板
 
 ```
