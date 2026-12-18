@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="av-token" content="{{ token }}">
+  <title>機器人工作室 · agent_visualization</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect x='9' y='11' width='30' height='24' rx='8' fill='%237c9cff'/%3E%3Ccircle cx='19' cy='23' r='3' fill='%23fff'/%3E%3Ccircle cx='29' cy='23' r='3' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/app.css?v={{ version }}">
+  <script src="/static/app.js?v={{ version }}" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-bot" id="brand-bot"></span>
+      <div>
+        <b>機器人工作室</b>
+        <small>疊在 Claude Code 上的一層 · v{{ version }}</small>
+      </div>
+    </div>
+    <div class="stats" id="stats" aria-live="polite"></div>
+    <div class="top-actions">
+      <span class="cli-state" id="cli-state" title="claude CLI 的狀態">…</span>
+      <button class="icon-btn" id="btn-refresh" title="現在就問一次 claude agents --json">↻</button>
+      <button class="icon-btn" id="btn-theme" title="切換亮／暗">◐</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="shelf" aria-label="機器人架">
+      <div class="shelf-head">
+        <h2>機器人架</h2>
+        <label class="shelf-project">專案
+          <select id="shelf-project"></select>
+        </label>
+      </div>
+      <p class="hint">把機器人<b>拖到工作桌</b>上派工；點一下看它的設定。</p>
+      <div id="shelf-list" class="shelf-list"></div>
+      <div class="shelf-actions">
+        <button id="btn-copy-catalog" class="btn ghost">把倉庫的機器人複製到這個專案</button>
+        <button id="btn-new-robot" class="btn ghost">＋ 新機器人</button>
+      </div>
+      <h2 class="teams-title">團隊 <small>拖到桌上＝派第一棒</small></h2>
+      <div id="team-list" class="team-list"></div>
+    </aside>
+
+    <main class="floor" id="floor">
+      <div id="banner" class="banner" hidden></div>
+      <section id="desks" class="desks" aria-label="工作桌"></section>
+      <section class="lobby-wrap" id="lobby-wrap">
+        <h2>大廳 <small>不在任何一張桌子上的 session（例如你自己開的終端機）</small></h2>
+        <div id="lobby" class="lobby"></div>
+      </section>
+      <section id="ledger" class="ledger" aria-label="帳本"></section>
+    </main>
+  </div>
+
+  <aside class="drawer" id="drawer" aria-label="對話" aria-hidden="true">
+    <div class="drawer-head">
+      <div class="drawer-bot" id="drawer-bot"></div>
+      <div class="drawer-title">
+        <form id="rename-form" class="rename-form">
+          <input id="rename-input" maxlength="80" aria-label="名字" title="改名字（只改這個 app 顯示的名字）">
+          <button class="btn small" type="submit">改名</button>
+        </form>
+        <div class="drawer-sub" id="drawer-sub"></div>
+      </div>
+      <button class="icon-btn" id="drawer-close" title="關掉（Esc）">✕</button>
+    </div>
+    <nav class="tabs" id="drawer-tabs">
+      <button data-tab="conv" class="on">對話</button>
+      <button data-tab="subs">子 agent</button>
+      <button data-tab="logs">終端機</button>
+      <button data-tab="info">資訊與花費</button>
+    </nav>
+    <div class="drawer-body" id="drawer-body"></div>
+    <form class="talk" id="talk-form">
+      <textarea id="talk-text" rows="2" placeholder="接著跟它說…（Ctrl+Enter 送出）"></textarea>
+      <div class="talk-row">
+        <label class="check" id="stop-first-wrap"><input type="checkbox" id="stop-first"> 它還開著：先停下來再接著說</label>
+        <span class="grow"></span>
+        <button type="button" class="btn ghost" id="btn-handoff">交棒…</button>
+        <button type="button" class="btn ghost danger" id="btn-stop">停下</button>
+        <button type="button" class="btn ghost" id="btn-rm" title="claude rm：從清單移除（對話會留著）">移除</button>
+        <button type="submit" class="btn primary">送出</button>
+      </div>
+    </form>
+  </aside>
+
+  <dialog id="dispatch-dialog" class="dialog wide">
+    <form method="dialog" id="dispatch-form">
+      <header>
+        <h3 id="dispatch-title">派工</h3>
+        <button class="icon-btn" value="cancel" formnovalidate>✕</button>
+      </header>
+      <div class="dispatch-grid">
+        <div class="dispatch-main">
+          <div class="relay" id="dispatch-relay" hidden></div>
+          <div class="row2">
+            <label>機器人<select id="d-robot" required></select></label>
+            <label>工作桌<select id="d-desk" required></select></label>
+          </div>
+          <label>名字<input id="d-name" maxlength="80" placeholder="自動：機器人名-編號"></label>
+          <label>任務<textarea id="d-task" rows="9" required placeholder="一句寫清楚：要它做什麼、不要做什麼、做完怎麼回報"></textarea></label>
+          <fieldset class="modes">
+            <legend>權限模式 <small>只影響這一場</small></legend>
+            <label><input type="radio" name="d-mode" value="default" checked> 預設 <small>照專案設定，該問的會問你</small></label>
+            <label><input type="radio" name="d-mode" value="acceptEdits"> acceptEdits <small>改檔不問，指令照問</small></label>
+            <label><input type="radio" name="d-mode" value="plan"> plan <small>只規劃、不動手</small></label>
+          </fieldset>
+        </div>
+        <div class="dispatch-side">
+          <div id="d-robot-card" class="robot-detail"></div>
+          <div class="argv-box">
+            <div class="argv-title">實際會跑的指令 <small>固定 argv，不經過 shell</small></div>
+            <div id="d-argv" class="argv"></div>
+            <div id="d-cwd" class="argv-cwd"></div>
+          </div>
+          <ul id="d-problems" class="problems"></ul>
+        </div>
+      </div>
+      <footer>
+        <span class="hint">按下「開工」才會開 session、開始花 token；團隊不會自己往下走。</span>
+        <button class="btn ghost" value="cancel" formnovalidate>取消</button>
+        <button class="btn primary" id="d-go" value="go">開工</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="robot-dialog" class="dialog">
+    <form method="dialog" id="robot-form">
+      <header>
+        <h3 id="robot-title">機器人</h3>
+        <button class="icon-btn" value="cancel" formnovalidate>✕</button>
+      </header>
+      <div id="robot-view"></div>
+      <div id="robot-edit" class="robot-edit" hidden>
+        <div class="row2">
+          <label>名字（檔名）<input id="r-name" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9_-]*" required></label>
+          <label>放在<select id="r-target"></select></label>
+        </div>
+        <label>description <small>Claude Code 靠它決定什麼時候派這隻</small><input id="r-desc" maxlength="500" required></label>
+        <div class="row4">
+          <label>model<select id="r-model"></select></label>
+          <label>effort<select id="r-effort"></select></label>
+          <label>maxTurns<input id="r-turns" type="number" min="1" max="500"></label>
+          <label>tools<input id="r-tools" placeholder="Read, Glob, Grep"></label>
+        </div>
+        <div class="colors" id="r-colors"></div>
+        <div class="row2 checks">
+          <label class="check"><input type="checkbox" id="r-iso"> isolation: worktree</label>
+          <label class="check"><input type="checkbox" id="r-omit"> omitClaudeMd（不讀 CLAUDE.md，省 token）</label>
+        </div>
+        <label>內文＝它的 prompt<textarea id="r-body" rows="10" required></textarea></label>
+        <label class="check"><input type="checkbox" id="r-overwrite"> 同名的已經有了就覆蓋</label>
+        <p class="hint">不會寫 permissionMode：權限照專案原本的設定。</p>
+      </div>
+      <footer>
+        <button class="btn ghost" id="r-edit-btn" type="button">編輯／另存</button>
+        <span class="grow"></span>
+        <button class="btn ghost" value="cancel" formnovalidate>關掉</button>
+        <button class="btn primary" id="r-save" value="save" hidden>存檔</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="dialog narrow">
+    <form method="dialog">
+      <header><h3 id="confirm-title">確定？</h3></header>
+      <p id="confirm-text"></p>
+      <footer>
+        <button class="btn ghost" value="no">取消</button>
+        <button class="btn primary danger" value="yes" id="confirm-yes">確定</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+</body>
+</html>
