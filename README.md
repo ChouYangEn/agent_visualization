@@ -15,6 +15,11 @@
 | [docs/scorecard.md](docs/scorecard.md) | 評分表：每試完一個就填一欄，最後拿來決定要不要自己做 |
 | [docs/trial-log.md](docs/trial-log.md) | 試用紀錄：已經試過什麼、結果、卡在哪裡 |
 | [robots/](robots/) | 四個寫好的機器人（Claude Code 原生的 agent 定義檔），試用時直接複製進沙盒專案 |
+| [trial/](trial/) | 試用的小抄、一行建沙盒的腳本、埋好 bug 的沙盒內容 |
+
+## 從哪裡開始試
+
+照 [trial/cheatsheet.md](trial/cheatsheet.md) 做，約 30 分鐘：一行建沙盒、派三個機器人、在 `claude agents` 裡看、插話、改名、交棒。
 
 ## 一句話結論（目前）
 

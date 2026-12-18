@@ -4,7 +4,10 @@
 > 全部用一個**沙盒專案**試，不要先拿真的專案。下面的路徑都是範例（`C:/work/sandbox-app`），換成你自己的。
 > 指令前面標「PowerShell」或「WSL」，表示要在哪裡打。
 
-## 0. 準備（10 分鐘）
+## 0. 準備（10 分鐘；用腳本 1 分鐘）
+
+> **最快**：`powershell -ExecutionPolicy Bypass -File .\trial\setup-sandbox.ps1` 一行做完下面全部，
+> 然後直接照 [../trial/cheatsheet.md](../trial/cheatsheet.md) 做 A 段。下面是手動版。
 
 做一個沙盒專案，讓機器人有東西可以做：
 

@@ -18,6 +18,12 @@
 **結論**：容器裡能驗的只有 Claude Code 自己的部分；圖形介面的工具（Paperclip）跟要 tmux 的工具（Claude Squad）都要在擁有者的電腦上試。
 → [trial-guide.md](trial-guide.md)
 
+## 2026-12-18 — Claude（雲端容器，Linux）：沙盒腳本
+
+| 工具 | 做了什麼 | 結果 |
+|---|---|---|
+| `trial/setup-sandbox.ps1` | 從 Microsoft 套件庫裝 PowerShell 7.7.1，對暫存資料夾跑兩次 | 第一次建好沙盒（4 個機器人進 `.claude/agents/`、一個 commit、`python -m unittest` 2 失敗 2 通過）；第二次拒絕覆蓋。**Windows PowerShell 5.1 沒有試過** |
+
 ## 空白模板
 
 ```

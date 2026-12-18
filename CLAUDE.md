@@ -21,3 +21,4 @@
 |---|---|
 | `docs/` | 調查、試用指南、評分表、試用紀錄 |
 | `robots/` | Claude Code 原生的 agent 定義檔（`.md`＋YAML frontmatter），複製到沙盒專案的 `.claude/agents/` 用 |
+| `trial/` | 試用小抄、建沙盒的腳本（`.ps1` 只用 ASCII）、沙盒內容 |
