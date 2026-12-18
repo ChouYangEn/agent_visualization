@@ -199,6 +199,7 @@ def run(argv: list[str], cwd: Path, *, tmp_dir: Path, timeout: float = 60.0, hid
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     env = dict(os.environ)
     env.setdefault("NO_COLOR", "1")
+    env.setdefault("PYTHONIOENCODING", "utf-8")  # 只影響 python 寫的子行程（假的 claude）
     result = Result(argv, str(cwd), None)
     try:
         with open(out_path, "wb") as fo, open(err_path, "wb") as fe:

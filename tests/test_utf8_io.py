@@ -60,3 +60,20 @@ def test_subprocess_never_uses_shell_true():
                     if k.arg == "shell" and not (isinstance(k.value, ast.Constant) and k.value.value is False):
                         bad.append(f"{f.relative_to(ROOT)}:{node.lineno}")
     assert not bad, "shell= 只准寫 False：" + ", ".join(bad)
+
+
+def test_fake_claude_writes_utf8_even_when_the_system_says_cp950(tmp_path, project):
+    """Windows 上 python 寫到檔案預設是 cp950；假的 claude 要跟真的一樣吐 UTF-8，不然名字會變亂碼、認不出來。"""
+    import os
+    import subprocess
+    import sys
+
+    env = dict(os.environ, PYTHONIOENCODING="cp950", PYTHONUTF8="0")
+    out = subprocess.run(
+        [sys.executable, str(ROOT / "tools" / "fake_claude.py"), "--bg", "--agent", "scout", "-n", "偵察－一號", "看看 calc.py"],
+        cwd=str(project), env=env, capture_output=True, check=True,
+    )
+    assert "偵察－一號" in out.stdout.decode("utf-8")
+    listing = subprocess.run([sys.executable, str(ROOT / "tools" / "fake_claude.py"), "agents", "--json", "--all"],
+                             cwd=str(project), env=env, capture_output=True, check=True)
+    assert "偵察－一號" in listing.stdout.decode("utf-8")

@@ -47,12 +47,20 @@ def bootstrap(argv: list[str]) -> None:
     digest = hashlib.sha256(req).hexdigest()
     if not marker.exists() or marker.read_text(encoding="utf-8").strip() != digest:
         print("裝套件（requirements.txt）…")
-        subprocess.check_call([str(py), "-m", "pip", "install", "-q", "-r", str(ROOT / "requirements.txt")])
+        subprocess.check_call([str(py), "-m", "pip", "install", "-q", "--disable-pip-version-check", "-r", str(ROOT / "requirements.txt")])
         marker.write_text(digest, encoding="utf-8")
-    sys.exit(subprocess.call([str(py), str(ROOT / "run.py"), *argv]))
+    try:
+        code = subprocess.call([str(py), str(ROOT / "run.py"), *argv])
+    except KeyboardInterrupt:
+        code = 130  # Ctrl+C 同時送到兩個行程；裡面那個自己會收好
+    sys.exit(code)
 
 
 def main(argv: list[str]) -> int:
+    # Windows 的主控台被導到檔案時是 cp950，印中文會壞
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     if sys.version_info < (3, 11):
         print("需要 Python 3.11 以上（用到 tomllib）")
         return 1
@@ -97,7 +105,10 @@ def main(argv: list[str]) -> int:
     if not args.no_browser:
         threading.Thread(target=lambda: (time.sleep(1.2), webbrowser.open(url)), daemon=True).start()
     # 只綁本機；沒有任何選項可以改成 0.0.0.0
-    uvicorn.run(app, host="127.0.0.1", port=cfg.port, log_level="warning")
+    try:
+        uvicorn.run(app, host="127.0.0.1", port=cfg.port, log_level="warning")
+    except KeyboardInterrupt:
+        pass
     return 0
 
 

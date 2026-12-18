@@ -340,7 +340,7 @@ function renderLedger() {
       <h2>帳本</h2>
       <span class="big">${fmtUsd(m.today?.usd)}</span><span class="sub">今天（${esc(m.date || "")}）照 API 牌價估算</span>
       <span class="sub">· 畫面上全部 ${fmtUsd(m.total?.usd)}</span>
-      ${m.cli_usd_total ? `<span class="sub">· CLI 自己記的 ${fmtUsd(m.cli_usd_total)}</span>` : ""}
+      ${m.cli_usd_total ? `<span class="sub" title="CLI 偶爾寫進對話檔的 cost-state：不一定是最新的，看起來也不含子 agent">· CLI 自己記的 ${fmtUsd(m.cli_usd_total)}（不一定最新）</span>` : ""}
       ${m.total?.unpriced ? `<span class="sub" style="color:var(--st-needs_input)">· ${m.total.unpriced} 則訊息的 model 不在價目表上，沒算進去</span>` : ""}
     </div>
     <table>
@@ -784,7 +784,7 @@ function infoHTML(card) {
   return `<div class="info">
     <div class="tok-grid">
       <div class="tok"><small>估算花費（API 牌價）</small><b class="money">${fmtUsd(t.usd)}</b></div>
-      <div class="tok"><small>CLI 自己記的花費</small><b>${card.cli_usd != null ? fmtUsd(card.cli_usd) : "—"}</b></div>
+      <div class="tok" title="CLI 偶爾寫進對話檔的 cost-state：不一定是最新的，看起來也不含子 agent"><small>CLI 自己記的（不一定最新、不含子 agent）</small><b>${card.cli_usd != null ? fmtUsd(card.cli_usd) : "—"}</b></div>
       <div class="tok"><small>輸出 token</small><b>${fmtTok(t.output)}</b></div>
       <div class="tok"><small>新讀入（輸入＋寫快取）</small><b>${fmtTok(t.input + t.cache_write)}</b></div>
       <div class="tok"><small>快取讀（便宜）</small><b>${fmtTok(t.cache_read)}</b></div>

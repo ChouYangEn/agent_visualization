@@ -428,6 +428,10 @@ def parse_bg(args: list[str]) -> dict:
 
 
 def main(argv: list[str]) -> int:
+    # 真的 claude（node）輸出 UTF-8；Windows 上 python 寫到檔案時預設是 cp950，要跟真的一樣
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     for a in argv:
         if a in FORBIDDEN or any(a.startswith(f + "=") for f in FORBIDDEN) or a in FORBIDDEN_VALUES:
             sys.stderr.write(f"fake claude: refusing forbidden flag {a}\n")
